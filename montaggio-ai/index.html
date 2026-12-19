@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta name="robots" content="noindex, nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Come monta i video un'AI · Claude Code passo per passo</title>
+<meta name="description" content="I passaggi con cui Claude Code monta un video: provini, Whisper, ffmpeg, Python, controlli e pubblicazione.">
+<link rel="icon" href="loghi/claude.svg">
+<style>
+@font-face{font-family:"Inter Tight";src:url("fonts/inter-tight.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url("fonts/instrument-serif-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+:root{
+  --bg:#252b24;--panel:#2f372e;--deep:#161b15;--paper:#f3f1e9;--ink:#252820;
+  --muted:rgba(243,241,233,.66);--faint:rgba(243,241,233,.4);--line:rgba(243,241,233,.15);
+  --accent:#d94324;--accent2:#f2916b;--green:#9fd3a3;
+  --font:"Inter Tight",Arial,sans-serif;--serif:"Instrument Serif",Georgia,serif;
+  --mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--paper);font-family:var(--font);-webkit-font-smoothing:antialiased}
+#deck{height:100vh;overflow-y:auto;scroll-snap-type:y mandatory}
+.slide{height:100vh;scroll-snap-align:start;display:flex;align-items:center;justify-content:center;
+  padding:clamp(18px,4.5vh,56px) clamp(18px,4.5vw,88px) clamp(26px,5.5vh,64px);position:relative;overflow:hidden}
+.frame{width:min(1720px,100%);height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(10px,2.2vh,26px)}
+.kicker{display:flex;align-items:baseline;gap:14px;color:var(--muted);font-size:clamp(12px,1.05vw,20px);letter-spacing:.14em;text-transform:uppercase}
+.kicker .num{font-family:var(--serif);font-style:italic;font-size:clamp(34px,3.6vw,76px);color:var(--accent);letter-spacing:0;text-transform:none;line-height:.9}
+.body{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(18px,4vw,64px);align-items:center;min-height:0}
+h1,h2,h3{margin:0;font-weight:640;letter-spacing:-.025em;line-height:1.02}
+h2{font-size:clamp(32px,4.6vw,98px)}
+h3{font-size:clamp(20px,1.9vw,38px);letter-spacing:-.015em}
+h1 em,h2 em,h3 em,.motto em{font-family:var(--serif);font-weight:400;font-style:italic;color:var(--accent2);letter-spacing:-.01em}
+.lead{font-size:clamp(16px,1.5vw,30px);line-height:1.4;color:rgba(243,241,233,.88);margin:clamp(10px,2vh,22px) 0 0;max-width:34em}
+.facts{list-style:none;padding:0;margin:clamp(12px,2.2vh,26px) 0 0;display:grid;gap:clamp(6px,1.1vh,11px)}
+.facts li{font-size:clamp(13px,1.12vw,23px);line-height:1.38;color:var(--muted);padding-left:22px;position:relative}
+.facts li::before{content:"";position:absolute;left:0;top:.62em;width:11px;height:2px;background:var(--accent)}
+.facts b{color:var(--paper);font-weight:620}
+.visual{min-height:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(10px,1.8vh,18px)}
+.visual svg{width:100%;height:auto;display:block}
+.cap{margin:0;font-size:clamp(11px,.9vw,17px);color:var(--faint)}
+.tools{display:flex;align-items:center;gap:clamp(8px,1vw,14px);flex-wrap:wrap;border-top:1px solid var(--line);padding-top:clamp(8px,1.5vh,16px)}
+.tool{display:flex;align-items:center;gap:9px;margin:0;background:var(--paper);color:var(--ink);border-radius:11px;padding:8px 15px 8px 10px;font-size:clamp(12px,.98vw,19px);font-weight:620}
+.tool img{height:clamp(20px,2vw,38px);width:auto;display:block}.tool.dark img{height:clamp(18px,2.1vw,42px)}
+.tool.dark{background:var(--deep);color:var(--paper);border:1px solid var(--line)}
+.tech{margin-left:auto;font-family:var(--mono);font-size:clamp(11px,.92vw,17px);color:var(--muted);background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:8px;padding:7px 12px;max-width:100%}
+.ic{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:clamp(26px,2vw,40px);height:clamp(26px,2vw,40px);flex:none}
+.flow{display:flex;align-items:stretch;gap:8px}
+.node{flex:1 1 0;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(10px,1.3vw,18px);display:flex;flex-direction:column;gap:5px}
+.node img,.node .ic{height:clamp(28px,2.3vw,44px);width:auto;color:var(--paper)}
+.node b{font-size:clamp(14px,1.15vw,23px)}
+.node span{font-size:clamp(11px,.9vw,17px);color:var(--muted);line-height:1.3}
+.arrow{align-self:center;color:var(--accent);font-size:clamp(18px,1.8vw,26px);flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:rgba(217,67,36,.15);color:#ffc2ab;border:1px solid rgba(217,67,36,.45);border-radius:999px;padding:5px 14px;font-size:clamp(12px,.95vw,19px)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(12px,1.8vw,22px)}
+pre{margin:0;font-family:var(--mono);font-size:clamp(11px,.98vw,19px);line-height:1.6;background:#141912;border:1px solid var(--line);border-radius:14px;padding:clamp(10px,1.4vw,18px);overflow:hidden;color:#e7e4d7;white-space:pre}
+pre .c{color:#8a917f}pre .k{color:#f0b36b}pre .n{color:var(--green)}pre .f{color:#ff9a76}pre .p{color:var(--accent)}pre .s{color:#e6d27a}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,1.4vw,18px);align-items:stretch}
+.tool figcaption{display:flex;flex-direction:column;gap:2px;line-height:1.15}
+.tool figcaption small{font-weight:450;font-size:clamp(10px,.8vw,15px);color:#55594d;line-height:1.28;max-width:32ch}
+.tool.dark figcaption small{color:var(--muted)}
+.tools .tool,.socials .tool{flex:1 1 210px;max-width:380px;padding:9px 14px 9px 10px}
+.tools .tech{flex-basis:100%;text-align:right;background:none;border:0;padding:2px 0 0}
+.glossary{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(8px,.9vw,14px);align-content:center;min-height:0}
+.g{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(10px,1vw,16px);display:flex;flex-direction:column;gap:8px}
+.g .lg{width:clamp(38px,3vw,58px);height:clamp(38px,3vw,58px);background:var(--paper);border-radius:12px;display:grid;place-items:center}
+.g .lg.dark{background:var(--deep);border:1px solid var(--line);width:100%}
+.g .lg img{max-width:64%;max-height:64%}
+.g .lg.dark img{max-width:88%}
+.g b{font-size:clamp(13px,1.02vw,20px);line-height:1.15}
+.g small{font-size:clamp(11px,.8vw,15.5px);color:var(--muted);line-height:1.32}
+@media (max-width:900px){.glossary{grid-template-columns:repeat(2,minmax(0,1fr))}.tools .tech{text-align:left}}
+.fxsteps{margin:0;padding:0;list-style:none;counter-reset:fx;display:grid;gap:clamp(8px,1.6vh,18px);align-content:center}
+.fxsteps li{counter-increment:fx;position:relative;padding-left:clamp(34px,2.6vw,48px);font-size:clamp(13px,1.1vw,21px);line-height:1.38;color:var(--muted)}
+.fxsteps li::before{content:counter(fx);position:absolute;left:0;top:-.15em;font-family:var(--serif);font-style:italic;font-size:1.7em;color:var(--accent)}
+.fxsteps b{color:var(--paper);font-weight:620}
+#noise .nl{fill:var(--faint);font:500 11px var(--mono)}#noise .na{fill:var(--accent);font:600 18px var(--font)}
+.prompt{font-family:var(--mono);font-size:clamp(11px,.95vw,17px);color:#ffc2ab;background:rgba(217,67,36,.12);border:1px solid rgba(217,67,36,.4);border-radius:10px;padding:8px 12px}
+/* copertina */
+.cover .in{width:min(1720px,100%)}
+.eyebrow{margin:0 0 18px;color:var(--accent2);letter-spacing:.16em;text-transform:uppercase;font-size:clamp(12px,1.05vw,21px)}
+h1{font-size:clamp(44px,6.8vw,136px)}
+.belt{display:flex;flex-wrap:wrap;gap:clamp(8px,1vw,14px);margin-top:clamp(22px,5vh,54px)}
+.belt span{background:var(--paper);border-radius:16px;height:clamp(46px,4.6vw,88px);aspect-ratio:1;display:grid;place-items:center}
+.belt span.dark{background:var(--deep);border:1px solid var(--line);aspect-ratio:auto;padding:0 14px}
+.belt img{height:52%;width:auto;max-width:100%}
+.belt span.dark img{height:64%}
+.sign{position:absolute;left:clamp(18px,4.5vw,88px);bottom:clamp(14px,3vh,30px);margin:0;font-family:var(--serif);font-style:italic;font-size:clamp(16px,1.4vw,22px);color:var(--muted)}
+/* umano e macchina */
+.vs{display:grid;grid-template-columns:1fr auto 1fr;gap:clamp(12px,2vw,28px);align-items:center;min-height:0}
+.vs .card{display:flex;flex-direction:column;gap:12px}
+.vs-mid{font-family:var(--serif);font-style:italic;font-size:clamp(28px,3vw,48px);color:var(--accent)}
+.card .hd{display:flex;align-items:center;gap:10px}
+.card .hd img{height:clamp(24px,2vw,38px)}
+.motto{margin:0;font-size:clamp(22px,2.6vw,56px);letter-spacing:-.02em;text-align:center;font-weight:560}
+/* provini */
+#sheet .cell{fill:#3a4539;stroke:none}
+#sheet .cell.hl{stroke:var(--accent);stroke-width:3}
+#sheet .ts{fill:var(--faint);font:500 13px var(--mono)}
+#sheet .head{fill:#c8c2ad}#sheet .bodyp{fill:#7d8f79}
+#sheet .trail{fill:none;stroke:var(--accent2);stroke-width:2.5;stroke-dasharray:5 6}
+/* onda */
+#wave .bar{fill:var(--green)}#wave .bar.q{fill:#56614f}
+#wave .sil{fill:rgba(243,241,233,.05)}
+#wave .thr{stroke:var(--accent2);stroke-width:1.5;stroke-dasharray:6 6}
+#wave text{font-family:var(--mono)}
+#wave .w{fill:var(--paper);font-size:17px;font-family:var(--font);font-weight:600}
+#wave .wt{fill:var(--faint);font-size:12px}
+#wave .ax{fill:var(--faint);font-size:12px}
+#wave .lab{fill:var(--accent2);font-size:13px}
+#wave .cut{fill:var(--accent);font-size:20px}
+.speed{display:grid;gap:8px}
+.sp{display:grid;grid-template-columns:clamp(92px,9vw,170px) 1fr auto;gap:14px;align-items:center;font-size:clamp(12px,1vw,20px);color:var(--muted)}
+.sp .track{height:clamp(14px,1.1vw,22px);background:rgba(243,241,233,.08);border-radius:99px;overflow:hidden}
+.sp .track i{display:block;height:100%;width:0;background:#8a917f;border-radius:99px;transition:width 1.4s cubic-bezier(.2,.7,.2,1) .3s}
+.sp.gpu .track i{background:var(--green)}
+.sp b{color:var(--paper);font-variant-numeric:tabular-nums}
+.slide.on .sp .track i{width:var(--w)}
+/* cervello */
+#crop .src{fill:#3a4539;stroke:var(--faint);stroke-width:1.5}
+#crop .out{fill:rgba(217,67,36,.12);stroke:var(--accent);stroke-width:3}
+#crop text{fill:var(--muted);font:500 13px var(--mono)}
+#crop .big{fill:var(--paper);font:600 15px var(--font)}
+/* mani */
+.chain{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.blk{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 15px;font-size:clamp(12px,1.02vw,20px);font-weight:600;line-height:1.2}
+.blk small{display:block;font:500 clamp(10px,.82vw,16px) var(--mono);color:var(--muted);margin-top:3px}
+.blk.out{background:var(--accent);border-color:var(--accent)}
+.blk.out small{color:#ffe1d6}
+.chain .to{color:var(--accent);font-size:18px}
+/* controllo */
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.checks li{display:flex;gap:14px;align-items:flex-start;font-size:clamp(13px,1.1vw,22px);line-height:1.35;color:rgba(243,241,233,.86)}
+.checks .ic{width:clamp(22px,1.6vw,30px);height:clamp(22px,1.6vw,30px);color:var(--green);stroke-width:2.4;margin-top:-1px}
+#board .fr{fill:#3a4539}#board .head{fill:#c8c2ad}#board .bodyp{fill:#7d8f79}
+#board text{fill:var(--faint);font:500 12px var(--mono)}
+#board .pz{fill:var(--paper);font:600 14px var(--font)}
+/* correzioni */
+table{width:100%;border-collapse:collapse;font-size:clamp(12px,1vw,20px)}
+th{font:500 clamp(10px,.8vw,14px) var(--font);letter-spacing:.12em;text-transform:uppercase;color:var(--faint);text-align:left;padding:0 10px 8px}
+td{padding:10px;border-top:1px solid var(--line);color:rgba(243,241,233,.88);vertical-align:top}
+td.t{font-family:var(--mono);color:var(--accent2);white-space:nowrap}
+/* pubblicazione */
+.gate{background:rgba(159,211,163,.12);border:1px solid rgba(159,211,163,.5);color:var(--green)}
+.socials{display:flex;gap:8px;flex-wrap:wrap}
+.socials .tool{padding:7px 11px}
+/* pc e cloud */
+.zones{display:grid;grid-template-columns:1fr auto 1fr;gap:clamp(12px,2vw,30px);align-items:center;min-height:0}
+.zone{border-radius:22px;padding:clamp(14px,2vw,26px);display:flex;flex-direction:column;gap:12px}
+.zone.pc{background:var(--panel);border:1px solid var(--line)}
+.zone.cl{background:transparent;border:2px dashed rgba(242,145,107,.55)}
+.zone h3{display:flex;align-items:center;gap:10px}
+.rows{display:grid;gap:8px}
+.row{display:flex;align-items:center;gap:14px;font-size:clamp(12px,1vw,20px);color:var(--muted)}
+.row .tool{flex:none;min-width:clamp(120px,11vw,210px)}
+.row b{color:var(--paper);font-weight:600}
+.bridge{align-self:center;max-width:270px;text-align:center;font-size:clamp(13px,1.05vw,21px);color:var(--paper);line-height:1.35}
+.bridge .big{display:block;font-size:34px;color:var(--accent)}
+/* mappa */
+.map{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:clamp(6px,.8vw,12px);align-items:stretch}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(8px,1vw,18px);display:flex;flex-direction:column;gap:10px;min-height:clamp(150px,15vw,290px);align-items:flex-start;position:relative}
+.step .n{font-family:var(--serif);font-style:italic;font-size:clamp(24px,2.4vw,54px);color:var(--accent);line-height:.9}
+.step b{font-size:clamp(12px,1.05vw,22px);line-height:1.15}
+.step span{font-size:clamp(10px,.82vw,17px);color:var(--muted);line-height:1.25}
+.step img{height:clamp(18px,1.6vw,32px);width:auto;max-width:100%}
+.step .lg{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;background:var(--paper);border-radius:8px;padding:5px 7px}
+/* note per chi parla, si aprono con N */
+.note{position:absolute;left:50%;bottom:14px;transform:translate(-50%,calc(100% + 30px));width:min(1080px,92vw);background:#10140f;border:1px solid var(--line);border-radius:14px;padding:14px 18px 14px 46px;font-size:clamp(13px,1.08vw,17px);line-height:1.5;color:var(--paper);transition:transform .3s ease;z-index:5;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.note::before{content:"N";position:absolute;left:16px;top:14px;font:600 12px var(--mono);color:var(--accent);border:1px solid var(--accent);border-radius:5px;padding:1px 5px}
+body.notes .note{transform:translate(-50%,0)}
+#bar{position:fixed;left:0;top:0;height:3px;width:0;background:var(--accent);transition:width .35s;z-index:10}
+#count{position:fixed;right:18px;bottom:12px;font:500 12px var(--mono);color:var(--faint);z-index:10}
+#hint{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;font-size:12px;color:var(--faint);z-index:10;transition:opacity .8s}
+/* entrate */
+.slide .frame>*,.cover .in>*{opacity:0;transform:translateY(16px);transition:opacity .6s ease,transform .6s ease}
+.slide.on .frame>*,.cover.on .in>*{opacity:1;transform:none}
+.slide.on .frame>*:nth-child(2),.cover.on .in>*:nth-child(2){transition-delay:.12s}
+.slide.on .frame>*:nth-child(3),.cover.on .in>*:nth-child(3){transition-delay:.24s}
+.cover.on .in>*:nth-child(4){transition-delay:.36s}
+#sheet g.f{opacity:0;transition:opacity .35s}
+.slide.on #sheet g.f{opacity:1}
+#wave .bar{transform-box:fill-box;transform-origin:center;transform:scaleY(.05);transition:transform .5s ease}
+.slide.on #wave .bar{transform:scaleY(1)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.foto *{transition:none!important}.foto #hint{display:none}
+@media (max-width:900px),(max-height:560px){
+  .slide .frame>*,.cover .in>*{opacity:1;transform:none}
+  #sheet g.f{opacity:1}#wave .bar{transform:none}.sp .track i{width:var(--w)}
+  #deck{scroll-snap-type:none}
+  .slide{height:auto;min-height:100vh}
+  .body,.vs,.zones,.two{grid-template-columns:minmax(0,1fr)}
+  .vs-mid,.bridge .big{display:none}
+  .flow{flex-wrap:wrap}.flow .arrow{display:none}.node{flex:1 1 40%}
+  .map{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tech{margin-left:0;overflow-wrap:anywhere}
+  pre{white-space:pre;overflow-x:auto;font-size:12px}
+  .row{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<main id="deck">
+
+<!-- COPERTINA -->
+<section class="slide cover">
+  <div class="in">
+    <p class="eyebrow">Claude Code · dalla ripresa al reel</p>
+    <h1>Come monta i video<br><em>un'intelligenza artificiale</em></h1>
+    <p class="lead">Nove passaggi, gli strumenti veri e quello che succede dentro il computer.</p>
+    <div class="belt">
+      <span><img src="loghi/claude.svg" alt="Claude"></span>
+      <span><img src="loghi/openai.svg" alt="OpenAI Whisper"></span>
+      <span><img src="loghi/python.svg" alt="Python"></span>
+      <span><img src="loghi/ffmpeg.svg" alt="FFmpeg"></span>
+      <span><img src="loghi/opencv.svg" alt="OpenCV"></span>
+      <span class="dark"><img src="loghi/openvino.svg" alt="OpenVINO"></span>
+      <span><img src="loghi/googledrive.svg" alt="Google Drive"></span>
+      <span><img src="loghi/markdown.svg" alt="Markdown"></span>
+      <span><img src="loghi/git.svg" alt="Git"></span>
+      <span><img src="loghi/elevenlabs.svg" alt="ElevenLabs"></span>
+      <span><img src="loghi/composio.svg" alt="Composio"></span>
+      <span><img src="loghi/instagram.svg" alt="Instagram"></span>
+      <span><img src="loghi/youtube.svg" alt="YouTube"></span>
+    </div>
+  </div>
+  <p class="sign">Mattia Fabietti · AI Solutions</p>
+  <aside class="note">Apertura. Tutti questi loghi sono programmi veri che lavorano insieme: alla fine del video sai a cosa serve ognuno.</aside>
+</section>
+
+<!-- UMANO E MACCHINA -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">00</span><span>Prima di cominciare · umano e macchina</span></header>
+    <div class="vs">
+      <article class="card">
+        <div class="hd"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg><h3>Il montatore umano</h3></div>
+        <svg viewBox="0 0 400 128" aria-label="Una timeline di montaggio">
+          <rect x="0" y="0" width="400" height="128" rx="12" fill="#1b2119"/>
+          <text x="14" y="36" fill="rgba(243,241,233,.4)" font-family="Consolas,monospace" font-size="12">V1</text>
+          <rect x="44" y="18" width="96" height="28" rx="5" fill="#5f7f92"/><rect x="144" y="18" width="62" height="28" rx="5" fill="#5f7f92"/><rect x="210" y="18" width="150" height="28" rx="5" fill="#5f7f92"/>
+          <text x="14" y="82" fill="rgba(243,241,233,.4)" font-family="Consolas,monospace" font-size="12">A1</text>
+          <rect x="44" y="64" width="96" height="28" rx="5" fill="#71925e"/><rect x="144" y="64" width="62" height="28" rx="5" fill="#71925e"/><rect x="210" y="64" width="150" height="28" rx="5" fill="#71925e"/>
+          <line x1="176" y1="8" x2="176" y2="118" stroke="#d94324" stroke-width="2.5"/><path d="M169 6h14l-7 9z" fill="#d94324"/>
+          <path d="M282 80v30l8-7 6 13 5-2-6-13h11z" fill="#f3f1e9" stroke="#252b24" stroke-width="1.5"/>
+        </svg>
+        <ul class="facts">
+          <li><b>Guarda</b> il video mentre scorre</li>
+          <li><b>Sente</b> il tono della voce</li>
+          <li><b>Taglia a istinto</b>, trascinando pezzi sulla timeline</li>
+        </ul>
+      </article>
+      <div class="vs-mid">vs</div>
+      <article class="card">
+        <div class="hd"><img src="loghi/claude.svg" alt=""><h3>Claude Code</h3></div>
+<pre><span class="c"># niente mouse, niente timeline</span>
+<span class="k">pezzi</span> = [(<span class="n">0.32</span>, <span class="n">2.51</span>), (<span class="n">3.79</span>, <span class="n">6.98</span>)]
+<span class="f">cam</span>(x=<span class="n">0.50</span>, y=<span class="n">0.36</span>, zoom=<span class="n">1.5</span>)</pre>
+        <ul class="facts">
+          <li><b>Vede fotografie ferme</b>, non il video che scorre</li>
+          <li><b>Legge</b> il parlato come testo, con i tempi</li>
+          <li><b>Scrive</b> il montaggio, e un programma lo esegue</li>
+        </ul>
+      </article>
+    </div>
+    <p class="motto">L'umano monta <em>guardando</em>. L'AI monta <em>leggendo e scrivendo</em>.</p>
+  </div>
+  <aside class="note">Un montatore umano guarda il video mentre scorre, sente il tono della voce e taglia a istinto su una timeline, in Premiere o CapCut. Claude Code non guarda un video come noi: legge testo e immagini ferme, e non ha né mouse né timeline. Allora trasforma il video in fotografie e testo, decide leggendo e monta scrivendo: scrive le istruzioni del montaggio, al centesimo di secondo, e un programma le esegue.</aside>
+</section>
+
+<!-- GENERARE O SCRIVERE -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">00</span><span>Prima di cominciare · generare o scrivere</span></header>
+    <div class="vs">
+      <article class="card">
+        <div class="hd"><img src="loghi/gemini.svg" alt=""><h3>Un modello che <em>genera</em></h3></div>
+        <div class="prompt">«un ragazzo che parla al suo assistente, luce calda, verticale»</div>
+        <div id="noise"></div>
+        <ul class="facts">
+          <li><b>Inventa ogni pixel</b> partendo da una descrizione</li>
+          <li><b>Crea scene che non esistono</b>, anche realistiche</li>
+          <li><b>Ogni tentativo esce diverso</b>; scritte, mani e loghi possono venire sbagliati</li>
+        </ul>
+      </article>
+      <div class="vs-mid">vs</div>
+      <article class="card">
+        <div class="hd"><img src="loghi/claude.svg" alt=""><h3>Claude che <em>scrive</em></h3></div>
+<pre><span class="c">// una pagina web disegnata dal codice</span>
+<span class="k">for</span> (f = <span class="n">0</span>; f &lt; <span class="n">900</span>; f++) {
+  <span class="f">disegna</span>(f)    <span class="c">// testi, grafiche, la sfera</span>
+  <span class="f">fotografa</span>(f)  <span class="c">// Chrome, senza finestra</span>
+}               <span class="c">// poi ffmpeg ne fa un video</span></pre>
+        <ul class="facts">
+          <li><b>Scrive codice</b>: tagli, grafiche, animazioni, effetti</li>
+          <li><b>Ogni lettera, colore e movimento è esatto</b> e si corregge riga per riga</li>
+          <li><b>Lavora sulle tue riprese vere</b>: le grafiche le disegna, non le inventa</li>
+        </ul>
+      </article>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/gemini.svg" alt=""><figcaption><b>Gemini</b><small>l'AI di Google che, con Veo, genera video da una descrizione</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/claude.svg" alt=""><figcaption><b>Claude</b><small>il modello AI di Anthropic: ragiona, decide e scrive il codice</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/chrome.svg" alt=""><figcaption><b>Chrome</b><small>il browser che fotografa le animazioni, un fotogramma alla volta</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/nodejs.svg" alt=""><figcaption><b>Node.js</b><small>fa girare JavaScript sul computer e guida Chrome durante il render</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/ffmpeg.svg" alt=""><figcaption><b>FFmpeg</b><small>il programma gratuito che taglia, unisce, colora e converte i video</small></figcaption></figure>
+      <code class="tech">900 fotogrammi = 30 s a 30 fps · pagina web → Chrome → ffmpeg</code>
+    </footer>
+  </div>
+  <aside class="note">C'è una differenza importante. Un modello generativo, come Gemini con Veo, inventa ogni pixel partendo da una descrizione: può creare scene che non esistono, ma ogni tentativo esce diverso e i dettagli, come scritte, mani o loghi, possono venire sbagliati. Claude invece scrive codice: monta le tue riprese vere e, quando servono grafiche o animazioni, le disegna con una pagina web che Chrome fotografa fotogramma per fotogramma. Ogni lettera e ogni movimento è esatto, e si corregge riga per riga.</aside>
+</section>
+
+<!-- 01 RIPRESA -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">01</span><span>Si gira e si consegna</span></header>
+    <div class="body">
+      <div>
+        <h2>Tu giri,<br><em>al resto pensa l'AI</em></h2>
+        <p class="lead">Telefono sul cavalletto, in 4K. Poi carichi il video e scrivi a Claude: «ci sono video nuovi».</p>
+        
+      </div>
+      <div class="visual">
+        <div class="flow">
+          <div class="node"><svg class="ic" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><b>Telefono</b><span>4K · 60 fps · verticale 9:16</span></div>
+          <div class="arrow">→</div>
+          <div class="node"><img src="loghi/googledrive.svg" alt=""><b>Google Drive</b><span>dal telefono al computer</span></div>
+          <div class="arrow">→</div>
+          <div class="node"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4l2 2h9A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg><b>inbox/</b><span>la cartella dei grezzi</span></div>
+        </div>
+<pre><span class="p">&gt;</span> ci sono video nuovi
+<span class="c"># Claude lancia l'analisi:</span>
+<span class="p">$</span> python make.py new
+  proxy · trascrizioni · provini · grafici dell'audio</pre>
+      </div>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/googledrive.svg" alt=""><figcaption><b>Google Drive</b><small>il cloud di Google che porta i video dal telefono al PC</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/python.svg" alt=""><figcaption><b>Python</b><small>il linguaggio in cui sono scritti tutti gli attrezzi del montaggio</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/claude.svg" alt=""><figcaption><b>Claude Code</b><small>l'agente di Anthropic che legge, decide e scrive il montaggio</small></figcaption></figure>
+      <code class="tech">telefono → Drive → inbox/ → make.py new</code>
+    </footer>
+  </div>
+  <aside class="note">Giri col telefono sul cavalletto, in 4K. Il video arriva sul PC da Google Drive e basta scrivere a Claude «ci sono video nuovi».</aside>
+</section>
+
+<!-- 02 REPOSITORY -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">02</span><span>La memoria · un repository per il montaggio</span></header>
+    <div class="body">
+      <div>
+        <h2>L'AI non ricorda.<br><em>Legge.</em></h2>
+        <p class="lead">Tra una volta e l'altra l'AI non impara da sola: ricorda perché tutto è scritto. Per il montaggio basta un repository solo, con la cassetta degli attrezzi e un progetto per ogni canale.</p>
+        <ul class="facts">
+          <li><b>Gli attrezzi sanno fare</b>: trascrivere, tagliare, colorare, gli effetti</li>
+          <li><b>La regia decide</b>: ogni progetto ha il suo stile, scritto in regia.md</li>
+          <li><b>Git ricorda</b> ogni versione; i video pesanti stanno fuori, nel cloud</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="two">
+<pre><span class="k">montaggio-video/</span>
+├── CLAUDE.md   <span class="c"># come si lavora qui</span>
+├── <span class="k">attrezzi/</span>   <span class="c"># la cassetta</span>
+│   ├── trascrivi.py
+│   ├── provini.py
+│   ├── effetti.py
+│   └── render.py
+└── <span class="k">progetti/</span>
+    └── <span class="k">canale-youtube/</span>
+        ├── <span class="s">regia.md</span>
+        ├── sigla.mp4
+        ├── font/  musiche/
+        └── <span class="k">episodi/001/</span>
+            ├── montaggio.py
+            └── grezzi/ <span class="c"># fuori da git</span></pre>
+<pre><span class="c"># regia.md · canale YouTube</span>
+
+<span class="k">Font</span>: Inter Tight,
+  titoli in Instrument Serif
+<span class="k">Colori</span>: #252b24 · #f3f1e9
+  · #d94324
+<span class="k">Sigla</span>: 4 s, poi subito
+  il gancio
+<span class="k">Tagli</span>: pause oltre 0,42 s
+  accorciate, mai a metà
+  di una parola
+<span class="k">Sottotitoli</span>: parola per
+  parola, massimo 17 lettere
+<span class="k">Audio</span>: Lark, solo volume,
+  −14 LUFS</pre>
+        </div>
+        <p class="cap">A sinistra il repository, a destra un esempio di regia: l'AI li legge prima di toccare il video.</p>
+      </div>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/git.svg" alt=""><figcaption><b>Git</b><small>registra ogni versione dei file e permette di tornare indietro</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/github.svg" alt=""><figcaption><b>GitHub</b><small>conserva online i repository e la loro storia, come copia sicura</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/markdown.svg" alt=""><figcaption><b>Markdown</b><small>testo semplice con titoli ed elenchi, leggibile da persone e AI</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/python.svg" alt=""><figcaption><b>Python</b><small>il linguaggio in cui sono scritti tutti gli attrezzi del montaggio</small></figcaption></figure>
+      <code class="tech">un repo · attrezzi/ + progetti/&lt;canale&gt;/regia.md · grezzi fuori da git</code>
+    </footer>
+  </div>
+  <aside class="note">Tra una volta e l'altra l'AI non impara da sola: ricorda perché tutto è scritto. Per il montaggio basta un repository solo: una cassetta degli attrezzi con i programmi che sanno fare le cose, e un progetto per ogni canale. Dentro ogni progetto c'è una regia.md con lo stile: i font, i colori, la sigla, come si taglia, i sottotitoli, l'audio. I video pesanti stanno fuori da git, nel cloud: nel repository solo testo e codice, e git ricorda ogni versione.</aside>
+</section>
+
+<!-- 03 OCCHI -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">03</span><span>Gli occhi · i provini</span></header>
+    <div class="body">
+      <div>
+        <h2>Non guarda il video.<br><em>Guarda fotografie.</em></h2>
+        <p class="lead">Un fotogramma ogni 2 secondi, incollati in fogli da 30 con il secondo scritto sopra: in un'immagine, un minuto di video.</p>
+        <ul class="facts">
+          <li><b>Copia leggera</b> del video alta 960 pixel, per lavorare veloce</li>
+          <li><b>Ogni 5 secondi</b> se il girato supera i 10 minuti</li>
+          <li><b>Più da vicino</b>: un fotogramma al secondo, solo dove serve</li>
+          <li><b>Il movimento</b> lo deduce da una foto all'altra</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div id="sheet"></div>
+        <p class="cap">1 foglio = 10 × 3 fotogrammi = 60 secondi · la linea segue la testa, foto dopo foto</p>
+      </div>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/ffmpeg.svg" alt=""><figcaption><b>FFmpeg</b><small>il programma gratuito che taglia, unisce, colora e converte i video</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/opencv.svg" alt=""><figcaption><b>OpenCV</b><small>la libreria che legge i fotogrammi e segue gli oggetti nel video</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/numpy.svg" alt=""><figcaption><b>NumPy</b><small>la libreria che fa calcoli velocissimi su immagini e suoni</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/python.svg" alt=""><figcaption><b>Python</b><small>il linguaggio in cui sono scritti tutti gli attrezzi del montaggio</small></figcaption></figure>
+      <code class="tech">scale=-2:960 · passo 2 s (5 s oltre 10 min) · mosaico 10×3</code>
+    </footer>
+  </div>
+  <aside class="note">Il programma prende un fotogramma ogni 2 secondi, ogni 5 se il video supera i 10 minuti. Li incolla in fogli da 30, con il secondo scritto sopra, come i provini dei fotografi. Così in un'immagine Claude vede un minuto di video, e se serve scende a un fotogramma al secondo. Il movimento lo deduce da una foto all'altra: così capisce dove sta la tua testa per ritagliare il verticale.</aside>
+</section>
+
+<!-- 04 ORECCHIE -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">04</span><span>Le orecchie · Whisper</span></header>
+    <div class="body">
+      <div>
+        <h2>Ogni parola,<br><em>al centesimo di secondo</em></h2>
+        <p class="lead">Whisper trascrive sul computer, sulla scheda video: l'audio non va su internet.</p>
+        <ul class="facts">
+          <li><b>Due passate</b>: tutto l'audio, poi frase per frase</li>
+          <li><b>I pezzi sospetti</b> si trascrivono di nuovo</li>
+          <li><b>Il volume ogni 10 ms</b>: sotto −36 dB è silenzio, e lì si può tagliare</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div id="wave"></div>
+        <div class="speed">
+          <div class="sp"><span>Processore</span><div class="track"><i style="--w:100%"></i></div><b>10 min 35 s</b></div>
+          <div class="sp gpu"><span>Scheda video</span><div class="track"><i style="--w:11.3%"></i></div><b>72 s</b></div>
+          <p class="cap">Trascrizione di un episodio di 3 min 51 s sullo stesso portatile</p>
+        </div>
+      </div>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/openai.svg" alt=""><figcaption><b>Whisper</b><small>il modello di OpenAI che trascrive la voce, parola per parola</small></figcaption></figure>
+      <figure class="tool dark"><img src="loghi/openvino.svg" alt="OpenVINO"><figcaption><small>il motore di Intel che fa girare Whisper sulla scheda video</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/intel.svg" alt=""><figcaption><b>Arc GPU</b><small>la scheda video del portatile: trascrive molto più veloce del processore</small></figcaption></figure>
+      <code class="tech">whisper large-v3 · int8 · OpenVINO su GPU · tempi per parola</code>
+    </footer>
+  </div>
+  <aside class="note">L'audio lo trascrive Whisper, un modello di OpenAI che gira sul PC, sulla scheda video: l'audio non va su internet. Dà il testo con il tempo di ogni parola, in due passate, e rifà i pezzi sospetti. Un episodio di quasi 4 minuti si trascrive in 72 secondi invece di 10 minuti e mezzo. Intanto il programma misura il volume ogni centesimo di secondo per trovare i silenzi: lì si taglia, senza mai spezzare una parola.</aside>
+</section>
+
+<!-- 05 CERVELLO -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">05</span><span>Il cervello · Claude</span></header>
+    <div class="body">
+      <div>
+        <h2>Decide leggendo,<br><em>monta scrivendo</em></h2>
+        <p class="lead">Con trascrizione e provini davanti, Claude sceglie cosa tenere e scrive il montaggio come un elenco di pezzi in secondi.</p>
+        <div class="chips" style="margin-top:18px">
+          <span class="chip">via ripetizioni ed «ehm»</span>
+          <span class="chip">pause oltre 0,42 s accorciate</span>
+          <span class="chip">mai dentro una parola</span>
+          <span class="chip">errori di Whisper corretti a senso</span>
+        </div>
+      </div>
+      <div class="visual">
+        <div class="two">
+<pre><span class="c"># il montaggio, scritto da Claude</span>
+<span class="k">pezzi</span> = [
+  (<span class="n">0.32</span>, <span class="n">2.51</span>),  <span class="c"># «Ciao, oggi ti…»</span>
+  (<span class="n">3.79</span>, <span class="n">6.98</span>),  <span class="c"># pausa accorciata</span>
+  (<span class="n">9.64</span>, <span class="n">13.20</span>), <span class="c"># via la frase ripetuta</span>
+]
+<span class="c"># telecamera virtuale</span>
+<span class="f">cam</span>(x=<span class="n">0.50</span>, y=<span class="n">0.36</span>,
+    zoom=<span class="n">1.5</span>)</pre>
+          <svg id="crop" viewBox="0 0 336 330" aria-label="Ritaglio verticale dentro il 4K">
+            <rect class="src" x="40" y="22" width="162" height="288" rx="8"/>
+            <circle cx="121" cy="120" r="26" fill="#c8c2ad"/>
+            <path d="M75 310c4-74 30-106 46-106s42 32 46 106z" fill="#7d8f79"/>
+            <rect class="out" x="67" y="70" width="108" height="192" rx="6"/>
+            <text x="40" y="14">girato 2160×3840</text>
+            <text x="212" y="150" class="big">reel</text>
+            <text x="212" y="168">1440×2560</text>
+            <text x="212" y="196">zoom 1,5</text>
+            <text x="212" y="214">nessun pixel</text>
+            <text x="212" y="230">inventato</text>
+            <path d="M178 160h28" stroke="#d94324" stroke-width="2"/>
+          </svg>
+        </div>
+        <p class="cap">Tagli lasciando 0,11 s di silenzio per parte: la frase respira, il ritmo resta stretto.</p>
+      </div>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/claude.svg" alt=""><figcaption><b>Claude</b><small>il modello AI di Anthropic: ragiona, decide e scrive il codice</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/anthropic.svg" alt=""><figcaption><b>Anthropic</b><small>l'azienda che crea Claude e lo fa girare nei suoi server</small></figcaption></figure>
+      <code class="tech">pezzi [(inizio, fine)] + cam(x, y, zoom) → 9:16</code>
+    </footer>
+  </div>
+  <aside class="note">Con la trascrizione e i provini davanti, Claude decide cosa togliere: ripetizioni, «ehm», pause oltre 0,42 secondi. Corregge a senso gli errori di Whisper. Poi scrive il montaggio: un elenco di pezzi in secondi e una «telecamera virtuale» che dice dove inquadrare e quanto zoomare dentro il 4K, fino a 1,5 volte senza perdere nitidezza.</aside>
+</section>
+
+<!-- 06 MANI -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">06</span><span>Le mani · ffmpeg e Python</span></header>
+    <div class="body">
+      <div>
+        <h2>Le istruzioni<br><em>diventano video</em></h2>
+        <p class="lead">ffmpeg è il programma gratuito che sta dietro a moltissimi software video. Lo guidano piccoli programmi in Python, tutto sul computer.</p>
+        <ul class="facts">
+          <li><b>Il colore</b> è una ricetta di numeri (bianco, esposizione, pelle) che diventa una tabella .cube</li>
+          <li><b>I sottotitoli</b> parola per parola, a tempo con la voce</li>
+          <li><b>Gli effetti sonori</b> li genera il codice</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="chain">
+          <div class="blk">taglia e unisce<small>i pezzi in secondi</small></div><span class="to">→</span>
+          <div class="blk">verticale<small>crop · 9:16</small></div><span class="to">→</span>
+          <div class="blk">colore<small>lut3d · look.cube</small></div><span class="to">→</span>
+          <div class="blk">sottotitoli<small>parola per parola</small></div><span class="to">→</span>
+          <div class="blk">effetti<small>whoosh · pop · bip</small></div><span class="to">→</span>
+          <div class="blk">volume social<small>−14 LUFS</small></div><span class="to">→</span>
+          <div class="blk out">reel.mp4<small>H.264 · 1440×2560</small></div>
+        </div>
+<pre><span class="p">$</span> ffmpeg -i girato.mp4 \
+    -vf <span class="s">"crop=1440:2560:360:410, lut3d=look.cube"</span> \
+    -af <span class="s">"loudnorm=I=-14"</span> \
+    -c:v libx264 -crf 18  reel.mp4</pre>
+        <p class="cap">Comando semplificato: nel progetto lo scrivono e lo lanciano gli script Python.</p>
+      </div>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/ffmpeg.svg" alt=""><figcaption><b>FFmpeg</b><small>il programma gratuito che taglia, unisce, colora e converte i video</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/python.svg" alt=""><figcaption><b>Python</b><small>il linguaggio in cui sono scritti tutti gli attrezzi del montaggio</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/numpy.svg" alt=""><figcaption><b>NumPy</b><small>la libreria che fa calcoli velocissimi su immagini e suoni</small></figcaption></figure>
+      <code class="tech">render ≈ 5 min · anteprima 720×1280 · tutto in locale</code>
+    </footer>
+  </div>
+  <aside class="note">Quel file lo esegue ffmpeg, il programma gratuito che sta dietro a moltissimi software video, guidato da piccoli programmi in Python. Taglia e unisce, mette i sottotitoli parola per parola, applica il colore, che è una ricetta di numeri (bianco, esposizione, pelle), aggiunge effetti sonori generati dal codice e porta l'audio al volume giusto per i social. Tutto sul PC.</aside>
+</section>
+
+<!-- 06+ EFFETTI -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">06+</span><span>Gli effetti speciali</span></header>
+    <div class="body">
+      <div>
+        <h2>Una fiamma<br><em>sulla mano</em></h2>
+        <p class="lead">Basta chiederla a Claude. Nessun programma di effetti: la fiamma è matematica, ricalcolata a ogni fotogramma.</p>
+        <div class="chips" style="margin-top:18px"><span class="chip">zoom</span><span class="chip">grilli nel silenzio</span><span class="chip">whoosh · pop · bip</span><span class="chip">fumo quando si spegne</span></div>
+      </div>
+      <div class="visual">
+        <div class="two">
+          <svg id="flame" viewBox="0 0 320 340" aria-label="Una fiamma che segue il palmo della mano">
+            <defs>
+              <radialGradient id="fxglow" cx="50%" cy="55%" r="50%"><stop offset="0" stop-color="#ffb347" stop-opacity=".5"/><stop offset="1" stop-color="#ff6a00" stop-opacity="0"/></radialGradient>
+              <linearGradient id="fxbody" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff3c4"/><stop offset=".3" stop-color="#ffb02e"/><stop offset=".72" stop-color="#f0541e"/><stop offset="1" stop-color="#b3261e" stop-opacity=".15"/></linearGradient>
+              <linearGradient id="fxcore" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffb02e" stop-opacity="0"/></linearGradient>
+            </defs>
+            <rect width="320" height="340" rx="16" fill="#1b2119"/>
+            <rect x="58" y="214" width="112" height="52" rx="7" fill="none" stroke="rgba(243,241,233,.16)" stroke-dasharray="4 5"/>
+            <rect x="84" y="210" width="112" height="52" rx="7" fill="none" stroke="rgba(243,241,233,.28)" stroke-dasharray="4 5"/>
+            <path d="M114 240 L140 236 L166 236" fill="none" stroke="rgba(242,145,107,.6)" stroke-width="2" stroke-dasharray="2 5"/>
+            <ellipse cx="166" cy="168" rx="104" ry="112" fill="url(#fxglow)"/>
+            <path d="M166 78C150 110 122 130 128 174C132 206 148 228 166 230C186 228 202 206 206 176C210 146 192 134 188 110C182 126 174 128 172 118C170 104 174 90 166 78Z" fill="url(#fxbody)"/>
+            <path d="M166 138C156 158 150 174 153 194C156 212 162 224 168 224C176 223 183 212 184 196C186 178 177 168 175 154C171 160 167 156 166 138Z" fill="url(#fxcore)"/>
+            <circle cx="140" cy="98" r="2.6" fill="#ffcf6b"/><circle cx="198" cy="86" r="2" fill="#ffb02e"/><circle cx="182" cy="58" r="1.7" fill="#ffe08a"/><circle cx="150" cy="66" r="1.4" fill="#ffb02e"/>
+            <path d="M70 340L104 262L156 262L136 340Z" fill="#b8987b"/>
+            <ellipse cx="170" cy="246" rx="66" ry="20" fill="#c8a98b"/>
+            <rect x="214" y="232" width="64" height="13" rx="6.5" fill="#c8a98b" transform="rotate(-7 214 238)"/>
+            <rect x="218" y="245" width="66" height="13" rx="6.5" fill="#c2a283" transform="rotate(-2 218 251)"/>
+            <rect x="214" y="257" width="60" height="12" rx="6" fill="#bd9d7f" transform="rotate(4 214 263)"/>
+            <rect x="204" y="267" width="50" height="11" rx="5.5" fill="#b8987b" transform="rotate(10 204 272)"/>
+            <rect x="110" y="214" width="54" height="13" rx="6.5" fill="#c8a98b" transform="rotate(-38 110 220)"/>
+            <rect x="110" y="206" width="112" height="52" rx="7" fill="none" stroke="#d94324" stroke-width="2.6" stroke-dasharray="7 5"/>
+            <text x="226" y="202" font-family="Consolas,monospace" font-size="12" fill="#f2916b">palmo</text>
+            <text x="226" y="216" font-family="Consolas,monospace" font-size="12" fill="#f2916b">seguito</text>
+            <text x="16" y="26" font-family="Consolas,monospace" font-size="12" fill="rgba(243,241,233,.45)">fotogramma 102 · t = 3,40 s</text>
+          </svg>
+          <ol class="fxsteps">
+            <li><b>Segue la mano.</b> OpenCV aggancia il palmo e lo insegue, fotogramma per fotogramma.</li>
+            <li><b>Disegna la fiamma.</b> Rumore e colori calcolati con NumPy: bagliore, corpo, scintille.</li>
+            <li><b>La appoggia sul video</b>, nel punto giusto di ogni fotogramma.</li>
+            <li><b>Il suono la segue</b>: il crepitio cresce e cala con la fiamma.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/opencv.svg" alt=""><figcaption><b>OpenCV</b><small>la libreria che legge i fotogrammi e segue gli oggetti nel video</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/numpy.svg" alt=""><figcaption><b>NumPy</b><small>la libreria che fa calcoli velocissimi su immagini e suoni</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/python.svg" alt=""><figcaption><b>Python</b><small>il linguaggio in cui sono scritti tutti gli attrezzi del montaggio</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/ffmpeg.svg" alt=""><figcaption><b>FFmpeg</b><small>il programma gratuito che taglia, unisce, colora e converte i video</small></figcaption></figure>
+      <code class="tech">make.py track --box x,y,w,h → tracker CSRT · flame_layer() · crepitio sintetizzato</code>
+    </footer>
+  </div>
+  <aside class="note">Chiedo a Claude una fiamma sulla mia mano. OpenCV aggancia il palmo e lo segue fotogramma per fotogramma. La fiamma non viene da un programma di effetti: è calcolata con NumPy, rumore e colori, diversa a ogni fotogramma, con il bagliore, le scintille e il fumo quando si spegne. Poi viene appoggiata sul video nel punto giusto, e il crepitio segue l'intensità della fiamma. Allo stesso modo nascono zoom, grilli, whoosh e bip.</aside>
+</section>
+
+<!-- 07 CONTROLLO -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">07</span><span>Il controllo</span></header>
+    <div class="body">
+      <div>
+        <h2>L'AI riguarda<br><em>il suo lavoro</em></h2>
+        <p class="lead">Prima del montaggio finale prepara uno storyboard; dopo, controlla il video finito con gli stessi occhi e le stesse orecchie.</p>
+      </div>
+      <div class="visual">
+        <svg id="board" viewBox="0 0 640 170" aria-label="Storyboard: inizio, metà e fine di ogni pezzo"></svg>
+        <ul class="checks">
+          <li><svg class="ic" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></svg>10–15 fotogrammi del video finito, guardati uno per uno</li>
+          <li><svg class="ic" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></svg>Whisper riascolta il finale: nessuna parola tagliata a metà</li>
+          <li><svg class="ic" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></svg>Sincronia tra audio e video misurata in 12 punti: 0 ms di scarto</li>
+          <li><svg class="ic" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></svg>Volume misurato: −14 LUFS, come vogliono i social</li>
+        </ul>
+      </div>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/openai.svg" alt=""><figcaption><b>Whisper</b><small>il modello di OpenAI che trascrive la voce, parola per parola</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/ffmpeg.svg" alt=""><figcaption><b>FFmpeg</b><small>il programma gratuito che taglia, unisce, colora e converte i video</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/claude.svg" alt=""><figcaption><b>Claude</b><small>il modello AI di Anthropic: ragiona, decide e scrive il codice</small></figcaption></figure>
+      <code class="tech">storyboard → render → fotogrammi + ritrascrizione + loudness</code>
+    </footer>
+  </div>
+  <aside class="note">Prima del montaggio finale prepara uno storyboard. Dopo, riguarda una decina di fotogrammi del video finito e fa riascoltare l'audio a Whisper, per scovare parole tagliate. In un reel musicale ha misurato la sincronia tra audio e video in 12 punti: zero scarto.</aside>
+</section>
+
+<!-- 08 CORREZIONI -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">08</span><span>L'umano corregge</span></header>
+    <div class="body">
+      <div>
+        <h2>Il gusto<br><em>resta tuo</em></h2>
+        <p class="lead">Guardi l'anteprima e correggi come ti viene più comodo. Claude cambia solo i punti che chiedi.</p>
+        <ul class="facts">
+          <li><b>Le proposte di stile</b> te le mostra con immagini o video di prova, non a parole</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="flow">
+          <div class="node"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg><b>A voce</b><span>guardando l'anteprima</span></div>
+          <div class="node"><img src="loghi/whatsapp.svg" alt=""><b>Un vocale</b><span>trascritto da Whisper</span></div>
+          <div class="node"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 14.5h7M9 18h4"/></svg><b>Un foglio a mano</b><span>fotografato e letto punto per punto</span></div>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>Richiesta</th><th>Cosa è stato fatto</th><th>Dove si vede</th></tr></thead>
+            <tbody>
+              <tr><td>«Togli l'attesa all'inizio»</td><td>tagliati 1,2 secondi prima della prima parola</td><td class="t">0:00</td></tr>
+              <tr><td>«Il titolo più grande»</td><td>titolo ingrandito, il resto non è toccato</td><td class="t">0:00–0:04</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="cap">Esempio di risposta a un foglio di correzioni: ogni punto, cosa è cambiato e dove.</p>
+      </div>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/whatsapp.svg" alt=""><figcaption><b>WhatsApp</b><small>da qui arrivano i vocali con le correzioni da fare</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/openai.svg" alt=""><figcaption><b>Whisper</b><small>il modello di OpenAI che trascrive la voce, parola per parola</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/claude.svg" alt=""><figcaption><b>Claude</b><small>il modello AI di Anthropic: ragiona, decide e scrive il codice</small></figcaption></figure>
+      <code class="tech">richiesta → modifica → dove si vede</code>
+    </footer>
+  </div>
+  <aside class="note">Guardi l'anteprima e correggi: a voce, con un vocale o con un foglio scritto a mano e fotografato. Claude lo trascrive punto per punto e cambia solo quei punti. Le proposte di stile le mostra con immagini o video di prova, non a parole.</aside>
+</section>
+
+<!-- 09 PUBBLICAZIONE -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">09</span><span>Copertina e pubblicazione</span></header>
+    <div class="body">
+      <div>
+        <h2>Pubblica solo<br><em>dopo il tuo sì</em></h2>
+        <p class="lead">La copertina nasce da un fotogramma senza sottotitoli, il testo del post lo scrive l'AI. Poi aspetta.</p>
+      </div>
+      <div class="visual">
+        <div class="flow">
+          <div class="node"><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2"/><circle cx="12" cy="9.5" r="2.6"/><path d="M8 18c.8-2.6 2.2-3.8 4-3.8s3.2 1.2 4 3.8"/></svg><b>Copertina</b><span>da un fotogramma pulito</span></div>
+          <div class="node"><svg class="ic" viewBox="0 0 24 24"><path d="M5 5h14M5 9h14M5 13h10M5 17h7"/></svg><b>Testo del post</b><span>scritto dall'AI</span></div>
+          <div class="arrow">→</div>
+          <div class="node gate"><svg class="ic" viewBox="0 0 24 24" style="color:var(--green)"><path d="M4.5 12.5l5 5 10-11"/></svg><b>Il tuo «sì»</b><span style="color:var(--green)">senza, non esce niente</span></div>
+          <div class="arrow">→</div>
+          <div class="node"><img src="loghi/composio.svg" alt="" style="background:var(--paper);border-radius:8px;padding:4px"><b>Composio</b><span>collega l'AI ai social</span></div>
+        </div>
+        <div class="socials">
+          <figure class="tool"><img src="loghi/instagram.svg" alt=""><figcaption><b>Instagram</b><small>il social dei reel verticali, dove esce ogni video</small></figcaption></figure>
+          <figure class="tool"><img src="loghi/facebook.svg" alt=""><figcaption><b>Facebook</b><small>la Pagina Facebook: lo stesso reel, per un altro pubblico</small></figcaption></figure>
+          <figure class="tool"><img src="loghi/youtube.svg" alt=""><figcaption><b>YouTube</b><small>gli Shorts verticali e, da questo video, anche i video lunghi</small></figcaption></figure>
+        </div>
+      </div>
+    </div>
+    <footer class="tools">
+      <figure class="tool"><img src="loghi/composio.svg" alt=""><figcaption><b>Composio</b><small>collega l'AI ai social e pubblica i post al posto tuo</small></figcaption></figure>
+      <figure class="tool"><img src="loghi/python.svg" alt=""><figcaption><b>Python</b><small>il linguaggio in cui sono scritti tutti gli attrezzi del montaggio</small></figcaption></figure>
+      <code class="tech">copertina da fotogramma · post · conferma · API dei social</code>
+    </footer>
+  </div>
+  <aside class="note">La copertina nasce da un fotogramma senza sottotitoli, il testo del post lo scrive l'AI. Si pubblica su Instagram, Facebook e YouTube con Composio, solo dopo il tuo sì.</aside>
+</section>
+
+<!-- PC E CLOUD -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">+</span><span>Cosa resta sul computer, cosa va nel cloud</span></header>
+    <div class="zones">
+      <div class="zone pc">
+        <h3><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>Sul computer</h3>
+        <div class="rows">
+          <div class="row"><figure class="tool"><img src="loghi/openai.svg" alt=""><figcaption>Whisper</figcaption></figure><span><b>le orecchie</b>: l'audio resta qui</span></div>
+          <div class="row"><figure class="tool dark"><img src="loghi/openvino.svg" alt="OpenVINO"></figure><span><b>il motore</b> sulla scheda video Intel</span></div>
+          <div class="row"><figure class="tool"><img src="loghi/ffmpeg.svg" alt=""><figcaption>FFmpeg</figcaption></figure><span><b>le mani</b>: tagli, colore, export</span></div>
+          <div class="row"><figure class="tool"><img src="loghi/python.svg" alt=""><figcaption>Python</figcaption></figure><span><b>la regia</b>: gli script del progetto</span></div>
+          <div class="row"><figure class="tool"><img src="loghi/markdown.svg" alt=""><figcaption>Markdown</figcaption></figure><span><b>la memoria</b>: il second brain</span></div>
+        </div>
+      </div>
+      <div class="bridge"><span class="big">⇄</span>a Claude arrivano <b>solo provini e testo</b>, mai il video intero</div>
+      <div class="zone cl">
+        <h3><svg class="ic" viewBox="0 0 24 24"><path d="M7 18.5h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.5 4.5 0 0 0 7 18.5z"/></svg>Nel cloud</h3>
+        <div class="rows">
+          <div class="row"><figure class="tool"><img src="loghi/claude.svg" alt=""><figcaption>Claude</figcaption></figure><span><b>il cervello</b>, sui server di Anthropic</span></div>
+          <div class="row"><figure class="tool"><img src="loghi/googledrive.svg" alt=""><figcaption>Drive</figcaption></figure><span><b>il trasporto</b> dal telefono al computer</span></div>
+          <div class="row"><figure class="tool"><img src="loghi/elevenlabs.svg" alt=""><figcaption>ElevenLabs</figcaption></figure><span><b>la voce</b> dell'assistente Agamennone</span></div>
+          <div class="row"><figure class="tool"><img src="loghi/composio.svg" alt=""><figcaption>Composio</figcaption></figure><span><b>la pubblicazione</b> sui social</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="motto" style="font-size:clamp(18px,1.9vw,42px)">Il lavoro pesante sul tuo computer, <em>le decisioni in Claude</em>.</p>
+  </div>
+  <aside class="note">Whisper, ffmpeg e Python lavorano sul PC. Claude sta nei server di Anthropic e lì non arriva il video intero, solo i provini e il testo. Nel cloud passano anche il trasferimento dal telefono (Google Drive), la voce di Agamennone (ElevenLabs) e la pubblicazione (Composio).</aside>
+</section>
+
+<!-- STRUMENTI -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">A–Z</span><span>La cassetta degli attrezzi · tutti i programmi</span></header>
+    <div class="glossary">
+      <div class="g"><span class="lg"><img src="loghi/claude.svg" alt=""></span><b>Claude Code</b><small>l'agente di Anthropic che legge, decide e scrive il montaggio</small></div>
+      <div class="g"><span class="lg"><img src="loghi/googledrive.svg" alt=""></span><b>Google Drive</b><small>il cloud di Google che porta i video dal telefono al PC</small></div>
+      <div class="g"><span class="lg"><img src="loghi/markdown.svg" alt=""></span><b>Markdown</b><small>testo semplice con titoli ed elenchi, leggibile da persone e AI</small></div>
+      <div class="g"><span class="lg"><img src="loghi/git.svg" alt=""></span><b>Git</b><small>registra ogni versione dei file e permette di tornare indietro</small></div>
+      <div class="g"><span class="lg"><img src="loghi/github.svg" alt=""></span><b>GitHub</b><small>conserva online i repository e la loro storia, come copia sicura</small></div>
+      <div class="g"><span class="lg"><img src="loghi/python.svg" alt=""></span><b>Python</b><small>il linguaggio in cui sono scritti tutti gli attrezzi del montaggio</small></div>
+      <div class="g"><span class="lg"><img src="loghi/ffmpeg.svg" alt=""></span><b>FFmpeg</b><small>il programma gratuito che taglia, unisce, colora e converte i video</small></div>
+      <div class="g"><span class="lg"><img src="loghi/opencv.svg" alt=""></span><b>OpenCV</b><small>la libreria che legge i fotogrammi e segue gli oggetti nel video</small></div>
+      <div class="g"><span class="lg"><img src="loghi/numpy.svg" alt=""></span><b>NumPy</b><small>la libreria che fa calcoli velocissimi su immagini e suoni</small></div>
+      <div class="g"><span class="lg"><img src="loghi/openai.svg" alt=""></span><b>Whisper</b><small>il modello di OpenAI che trascrive la voce, parola per parola</small></div>
+      <div class="g"><span class="lg dark"><img src="loghi/openvino.svg" alt=""></span><b>OpenVINO</b><small>il motore di Intel che fa girare Whisper sulla scheda video</small></div>
+      <div class="g"><span class="lg"><img src="loghi/intel.svg" alt=""></span><b>Scheda video Intel Arc</b><small>la scheda video del portatile: trascrive molto più veloce del processore</small></div>
+      <div class="g"><span class="lg"><img src="loghi/chrome.svg" alt=""></span><b>Chrome</b><small>il browser che fotografa le animazioni, un fotogramma alla volta</small></div>
+      <div class="g"><span class="lg"><img src="loghi/nodejs.svg" alt=""></span><b>Node.js</b><small>fa girare JavaScript sul computer e guida Chrome durante il render</small></div>
+      <div class="g"><span class="lg"><img src="loghi/gemini.svg" alt=""></span><b>Gemini</b><small>l'AI di Google che, con Veo, genera video da una descrizione</small></div>
+      <div class="g"><span class="lg"><img src="loghi/elevenlabs.svg" alt=""></span><b>ElevenLabs</b><small>crea voci sintetiche realistiche: qui è la voce di Agamennone</small></div>
+      <div class="g"><span class="lg"><img src="loghi/whatsapp.svg" alt=""></span><b>WhatsApp</b><small>da qui arrivano i vocali con le correzioni da fare</small></div>
+      <div class="g"><span class="lg"><img src="loghi/composio.svg" alt=""></span><b>Composio</b><small>collega l'AI ai social e pubblica i post al posto tuo</small></div>
+      <div class="g"><span class="lg"><img src="loghi/instagram.svg" alt=""></span><b>Instagram</b><small>il social dei reel verticali, dove esce ogni video</small></div>
+      <div class="g"><span class="lg"><img src="loghi/facebook.svg" alt=""></span><b>Facebook</b><small>la Pagina Facebook: lo stesso reel, per un altro pubblico</small></div>
+      <div class="g"><span class="lg"><img src="loghi/youtube.svg" alt=""></span><b>YouTube</b><small>gli Shorts verticali e, da questo video, anche i video lunghi</small></div>
+    </div>
+    <p class="cap" style="text-align:center">Tutti i programmi della pagina, ognuno in una decina di parole.</p>
+  </div>
+  <aside class="note">Qui ci sono tutti i programmi che abbiamo visto, ognuno in una decina di parole: dalla ripresa con Google Drive fino alla pubblicazione con Composio.</aside>
+</section>
+
+<!-- MAPPA -->
+<section class="slide">
+  <div class="frame">
+    <header class="kicker"><span class="num">∞</span><span>Il filo, tutto insieme</span></header>
+    <div style="display:flex;flex-direction:column;justify-content:center;gap:clamp(18px,4vh,40px);min-height:0">
+      <div class="map">
+        <div class="step"><span class="n">1</span><b>Ripresa</b><span>4K, sul cavalletto</span><div class="lg"><img src="loghi/googledrive.svg" alt="Google Drive"></div></div>
+        <div class="step"><span class="n">2</span><b>Repository</b><span>attrezzi e regia</span><div class="lg"><img src="loghi/markdown.svg" alt="Markdown"><img src="loghi/git.svg" alt="Git"></div></div>
+        <div class="step"><span class="n">3</span><b>Occhi</b><span>provini ogni 2 s</span><div class="lg"><img src="loghi/ffmpeg.svg" alt="FFmpeg"><img src="loghi/opencv.svg" alt="OpenCV"></div></div>
+        <div class="step"><span class="n">4</span><b>Orecchie</b><span>parole con i tempi</span><div class="lg"><img src="loghi/openai.svg" alt="Whisper"><img src="loghi/intel.svg" alt="Intel"></div></div>
+        <div class="step"><span class="n">5</span><b>Cervello</b><span>decide e scrive</span><div class="lg"><img src="loghi/claude.svg" alt="Claude"></div></div>
+        <div class="step"><span class="n">6</span><b>Mani</b><span>render ed effetti</span><div class="lg"><img src="loghi/ffmpeg.svg" alt="FFmpeg"><img src="loghi/python.svg" alt="Python"></div></div>
+        <div class="step"><span class="n">7</span><b>Controllo</b><span>riguarda e riascolta</span><div class="lg"><img src="loghi/openai.svg" alt="Whisper"></div></div>
+        <div class="step"><span class="n">8</span><b>Correzioni</b><span>il tuo gusto</span><div class="lg"><img src="loghi/whatsapp.svg" alt="WhatsApp"></div></div>
+        <div class="step"><span class="n">9</span><b>Pubblicazione</b><span>solo col tuo sì</span><div class="lg"><img src="loghi/composio.svg" alt="Composio"></div></div>
+      </div>
+      <p class="motto">Il gusto resta tuo. <em>Il lavoro lungo lo fa l'AI.</em></p>
+    </div>
+    <p class="cap" style="text-align:center">Mattia Fabietti · AI Solutions</p>
+  </div>
+  <aside class="note">Riepilogo: si gira, l'AI legge le regole, guarda i provini, ascolta con Whisper, decide e scrive il montaggio, ffmpeg lo esegue, l'AI controlla, tu correggi, e si pubblica solo col tuo sì.</aside>
+</section>
+
+</main>
+<div id="count"></div>
+<div id="hint">← → per scorrere · N per le note · F a schermo intero</div>
+<script>
+(function(){
+  // Foglio di provini 10 x 3: la testa si sposta un po' da una foto all'altra.
+  var cols=10, rows=3, cw=84, ch=150, gx=12, gy=36, top=26;
+  var W=cols*cw+(cols-1)*gx, H=top+rows*(ch+gy)-gy+4;
+  var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Foglio di provini 10 per 3"><defs>';
+  var cells='', trail=[];
+  for(var r=0;r<rows;r++)for(var c=0;c<cols;c++){
+    var i=r*cols+c, t=i*2, x=c*(cw+gx), y=top+r*(ch+gy);
+    var hx=x+cw/2+Math.sin(i/3.1)*13, hy=y+60;
+    s+='<clipPath id="k'+i+'"><rect x="'+x+'" y="'+y+'" width="'+cw+'" height="'+ch+'" rx="6"/></clipPath>';
+    if(r===0)trail.push(hx.toFixed(1)+' '+hy.toFixed(1));
+    cells+='<g class="f" style="transition-delay:'+(i*28)+'ms"><text class="ts" x="'+x+'" y="'+(y-9)+'">'+Math.floor(t/60)+':'+('0'+t%60).slice(-2)+'</text>'+
+      '<g clip-path="url(#k'+i+')"><rect class="cell'+(i===14?' hl':'')+'" x="'+x+'" y="'+y+'" width="'+cw+'" height="'+ch+'" rx="6"/>'+
+      '<path class="bodyp" d="M'+(hx-34)+' '+(y+ch)+'C'+(hx-30)+' '+(hy+34)+' '+(hx+30)+' '+(hy+34)+' '+(hx+34)+' '+(y+ch)+'Z"/>'+
+      '<circle class="head" cx="'+hx.toFixed(1)+'" cy="'+hy+'" r="16"/></g>'+
+      (i===14?'<rect x="'+x+'" y="'+y+'" width="'+cw+'" height="'+ch+'" rx="6" fill="none" stroke="#d94324" stroke-width="3"/>':'')+'</g>';
+  }
+  s+='</defs>'+cells+'<path class="trail" d="M'+trail.join(' L')+'"/></svg>';
+  document.getElementById('sheet').innerHTML=s;
+
+  // Onda sonora di 10 secondi: parole con i tempi, silenzi, soglia, punti di taglio.
+  var Wv=1000, mid=120, seg=[[0.32,2.40],[3.90,6.87],[7.20,8.05]];
+  var words=[['Ciao,',0.32],['oggi ti',0.86],['faccio vedere',1.52],['come',3.90],['monta',4.42],['i video',5.0],["l'AI.",6.1],['ehm…',7.2]];
+  function inSeg(t){for(var k=0;k<seg.length;k++)if(t>=seg[k][0]&&t<=seg[k][1])return k;return -1;}
+  var v='<svg viewBox="0 0 '+Wv+' 300" role="img" aria-label="Onda sonora con parole, tempi e silenzi">';
+  var gaps=[[0,0.32],[2.40,3.90],[6.87,7.20],[8.05,10]];
+  gaps.forEach(function(g){v+='<rect class="sil" x="'+(g[0]*100)+'" y="20" width="'+((g[1]-g[0])*100)+'" height="200"/>';});
+  for(var b=0;b<200;b++){
+    var t=b*0.05, k=inSeg(t), a;
+    if(k>=0){a=0.28+0.62*Math.abs(Math.sin(t*7.3)*Math.cos(t*2.3+1));}
+    else{a=0.025+0.02*Math.abs(Math.sin(t*13));}
+    var h=Math.max(3,a*190);
+    v+='<rect class="bar'+(k===2?' q':'')+'" x="'+(b*5+0.6)+'" y="'+(mid-h/2).toFixed(1)+'" width="3.8" height="'+h.toFixed(1)+'" rx="1.9" style="transition-delay:'+(b*4)+'ms"/>';
+  }
+  v+='<line class="thr" x1="0" y1="'+(mid-9)+'" x2="'+Wv+'" y2="'+(mid-9)+'"/><line class="thr" x1="0" y1="'+(mid+9)+'" x2="'+Wv+'" y2="'+(mid+9)+'"/>';
+  v+='<text class="lab" x="814" y="'+(mid-16)+'">−36 dB = silenzio</text>';
+  v+='<text class="cut" x="315" y="34" text-anchor="middle">✂</text><text class="lab" x="315" y="52" text-anchor="middle">pausa 1,5 s</text>';
+  v+='<text class="cut" x="903" y="34" text-anchor="middle">✂</text>';
+  words.forEach(function(w){var x=w[1]*100;v+='<text class="w" x="'+x+'" y="'+236+'"'+(w[0]==='ehm…'?' style="fill:#8a917f;text-decoration:line-through"':'')+'>'+w[0]+'</text><text class="wt" x="'+x+'" y="254">'+w[1].toFixed(2).replace('.',',')+'</text>';});
+  for(var sx=0;sx<=10;sx++){v+='<text class="ax" x="'+(sx*100)+'" y="292" text-anchor="'+(sx===0?'start':sx===10?'end':'middle')+'">'+sx+' s</text>';}
+  v+='</svg>';
+  document.getElementById('wave').innerHTML=v;
+
+  // Storyboard: inizio, metà e fine di due pezzi.
+  var bd='', fx=[0,1,2,4,5,6], names=['inizio','metà','fine'];
+  fx.forEach(function(p,j){
+    var x=p*84+(p>2?28:0), hx=x+38+((j%3)-1)*6;
+    bd+='<rect class="fr" x="'+x+'" y="26" width="76" height="120" rx="6"/><circle class="head" cx="'+hx+'" cy="70" r="13"/>'+
+        '<path class="bodyp" d="M'+(hx-26)+' 146C'+(hx-23)+' 98 '+(hx+23)+' 98 '+(hx+26)+' 146Z"/>'+
+        '<text x="'+x+'" y="164">'+names[j%3]+'</text>';
+  });
+  bd+='<text class="pz" x="0" y="16">pezzo 1</text><text class="pz" x="364" y="16">pezzo 2</text>';
+  document.getElementById('board').innerHTML=bd;
+
+  // Dal rumore all'immagine: come lavora, in breve, un modello generativo.
+  var nz=document.getElementById('noise');
+  if(nz){
+    var N=12, cs=8, fw=N*cs, gp=22, passi=[0,0.42,0.78,1], nomi=['rumore','','','immagine'], seme=7;
+    function caso(){seme=(seme*16807)%2147483647;return seme/2147483647;}
+    function meta(i,j){var x=(i+0.5)/N, y=(j+0.5)/N;
+      var testa=Math.hypot(x-0.5,(y-0.36)*1.1)<0.17, busto=y>0.6&&Math.abs(x-0.5)<0.13+0.55*(y-0.6);
+      return (testa||busto)?[44,48,40]:[226-70*y,132-60*y,72-34*y];}
+    var o='<svg viewBox="0 0 '+(4*fw+3*gp)+' '+(fw+20)+'" role="img" aria-label="Dal rumore all\'immagine">';
+    passi.forEach(function(m,k){var ox=k*(fw+gp);
+      for(var j=0;j<N;j++)for(var i=0;i<N;i++){var t=meta(i,j), r=[caso()*255,caso()*255,caso()*255];
+        var c=t.map(function(v,q){return Math.round(v*m+r[q]*(1-m));});
+        o+='<rect x="'+(ox+i*cs)+'" y="'+(j*cs)+'" width="'+cs+'" height="'+cs+'" fill="rgb('+c.join(',')+')"/>';}
+      if(nomi[k])o+='<text class="nl" x="'+(ox+fw/2)+'" y="'+(fw+15)+'" text-anchor="middle">'+nomi[k]+'</text>';
+      if(k<3)o+='<text class="na" x="'+(ox+fw+gp/2)+'" y="'+(fw/2+6)+'" text-anchor="middle">→</text>';});
+    nz.innerHTML=o+'</svg>';
+  }
+
+  // Navigazione: frecce, pagina su e giù, spazio, N per le note, F per lo schermo intero.
+  var deck=document.getElementById('deck'), slides=[].slice.call(document.querySelectorAll('.slide')), cur=0;
+  var bar=document.getElementById('bar'), count=document.getElementById('count');
+  function upd(){bar.style.width=(cur/(slides.length-1)*100)+'%';count.textContent=(cur+1)+' / '+slides.length;}
+  // Una schermata si accende quando ne occupa almeno metà; ?foto le accende tutte (per le immagini fisse).
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){
+    if(e.isIntersecting&&e.intersectionRect.height>=deck.clientHeight*0.5){cur=slides.indexOf(e.target);e.target.classList.add('on');upd();}
+  });},{root:deck,threshold:[0,0.25,0.5,0.75,1]});
+  slides.forEach(function(sl){io.observe(sl);});
+  slides[0].classList.add('on');
+  if(new URLSearchParams(location.search).has('foto')){document.documentElement.classList.add('foto');slides.forEach(function(sl){sl.classList.add('on');});}
+  var h=parseInt(location.hash.slice(1),10);
+  if(!isNaN(h)&&slides[h]){deck.scrollTop=slides[h].offsetTop;cur=h;slides[h].classList.add('on');}
+  function go(i){i=Math.max(0,Math.min(slides.length-1,i));slides[i].scrollIntoView({behavior:'smooth'});}
+  document.addEventListener('keydown',function(e){
+    var k=e.key;
+    if(k==='ArrowRight'||k==='ArrowDown'||k==='PageDown'||k===' '){e.preventDefault();go(cur+1);}
+    else if(k==='ArrowLeft'||k==='ArrowUp'||k==='PageUp'){e.preventDefault();go(cur-1);}
+    else if(k==='Home'){e.preventDefault();go(0);}
+    else if(k==='End'){e.preventDefault();go(slides.length-1);}
+    else if(k==='n'||k==='N'){document.body.classList.toggle('notes');}
+    else if(k==='f'||k==='F'){if(document.fullscreenElement){document.exitFullscreen();}else{document.documentElement.requestFullscreen();}}
+  });
+  upd();
+  setTimeout(function(){document.getElementById('hint').style.opacity=0;},5000);
+})();
+</script>
+</body>
+</html>
